@@ -7,11 +7,11 @@ interface FallbackNoticeProps {
   className?: string;
 }
 
-export function FallbackNotice({ message, className = "mt-8" }: FallbackNoticeProps) {
+export function FallbackNotice({ message, className = "" }: FallbackNoticeProps) {
   return (
     <p
       role="status"
-      className={`${className} rounded border border-amber-400 bg-amber-50 p-3 text-amber-900 dark:bg-amber-950 dark:text-amber-100`}
+      className={`${className} rounded-2xl border border-amber-300 bg-amber-50 p-4 text-amber-950`}
     >
       {message}
     </p>

@@ -44,8 +44,8 @@ export function StationMap({ stations, selectedId }: StationMapProps) {
         const isSelected = station.stationId === selectedId;
         const marker = L.circleMarker(point, {
           radius: isSelected ? 11 : 8,
-          color: isSelected ? "#b45309" : "#1d4ed8",
-          fillColor: isSelected ? "#f59e0b" : "#3b82f6",
+          color: isSelected ? "#b93a1d" : "#0e4a5a",
+          fillColor: isSelected ? "#e9774f" : "#5fb4c2",
           fillOpacity: 0.85,
           weight: 2,
         }).addTo(map);
@@ -71,14 +71,14 @@ export function StationMap({ stations, selectedId }: StationMapProps) {
   if (stations.length === 0) return null;
 
   return (
-    <section aria-label="Map of monitoring stations" className="mt-6">
+    <section aria-label="Map of monitoring stations" className="mt-4">
       <div
         ref={containerRef}
         role="application"
         aria-label="Station map. Use the station list below to choose a station with the keyboard."
-        className="h-64 w-full rounded border border-zinc-300 dark:border-zinc-700"
+        className="isolate h-64 w-full overflow-hidden rounded-2xl ring-1 ring-tide/25"
       />
-      <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+      <p className="mt-1 text-sm text-ink/75">
         Click a marker to see that station&rsquo;s data, or use the list below.
       </p>
     </section>
