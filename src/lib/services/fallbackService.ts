@@ -1,3 +1,4 @@
+import { formatPacific } from "../formatTime";
 import { ResponseCache } from "../repositories/responseCache";
 import { ApiFault, DataResult } from "../types";
 
@@ -14,18 +15,6 @@ export type FallbackOutcome = "saved" | "none" | "partial";
 export interface HandleOptions {
   module?: string; // which module failed, e.g. "M2"
   cacheKey?: string; // where a saved copy of this request would be stored
-}
-
-function formatSaved(date: Date): string {
-  return date.toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone: "America/Los_Angeles",
-    timeZoneName: "short",
-  });
 }
 
 export class FallbackService {
@@ -61,7 +50,7 @@ export class FallbackService {
         data: saved.data,
         isFallback: true,
         retrievedAt: saved.savedAt,
-        message: `${this.labelFor(fault)} is temporarily unavailable. Showing saved data from ${formatSaved(saved.savedAt)}; it may be out of date.`,
+        message: `${this.labelFor(fault)} is temporarily unavailable. Showing saved data from ${formatPacific(saved.savedAt)}; it may be out of date.`,
       };
     }
 

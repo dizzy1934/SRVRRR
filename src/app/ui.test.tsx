@@ -17,6 +17,8 @@ const temp: Measurement = {
   sourceUrl: "https://waterdata.usgs.gov/monitoring-location/S1/",
 };
 
+const retrieved = new Date("2026-11-29T22:00:00Z");
+
 const heron: SpeciesObservation = {
   taxonId: 2,
   commonName: "Great Blue Heron",
@@ -48,28 +50,34 @@ describe("MeasurementCards", () => {
 
 describe("WildlifePanel", () => {
   it("shows names, type and conservation status", () => {
-    const html = renderToStaticMarkup(<WildlifePanel stationName="Test Station" species={[heron]} notice={null} />);
+    const html = renderToStaticMarkup(<WildlifePanel stationName="Test Station" species={[heron]} notice={null} retrievedAt={retrieved} />);
     expect(html).toContain("Great Blue Heron");
     expect(html).toContain("Ardea herodias");
     expect(html).toContain("Secure (G5, NatureServe)");
   });
 
+  it("shows when the sightings were retrieved and that plants are included", () => {
+    const html = renderToStaticMarkup(<WildlifePanel stationName="Test Station" species={[heron]} notice={null} retrievedAt={retrieved} />);
+    expect(html).toContain("Retrieved Nov 29, 2026");
+    expect(html).toContain("animals and plants");
+  });
+
   it("still shows a species with no image or conservation status", () => {
     const bare: SpeciesObservation = { ...heron, commonName: null, status: null };
-    const html = renderToStaticMarkup(<WildlifePanel stationName="Test Station" species={[bare]} notice={null} />);
+    const html = renderToStaticMarkup(<WildlifePanel stationName="Test Station" species={[bare]} notice={null} retrievedAt={retrieved} />);
     expect(html).toContain("Ardea herodias");
     expect(html).toContain("No conservation status on record");
     expect(html).not.toContain("<img");
   });
 
   it("shows an empty message when there are no sightings", () => {
-    const html = renderToStaticMarkup(<WildlifePanel stationName="Test Station" species={[]} notice={null} />);
+    const html = renderToStaticMarkup(<WildlifePanel stationName="Test Station" species={[]} notice={null} retrievedAt={retrieved} />);
     expect(html).toContain("No recent sightings");
   });
 
   it("shows a notice above the species when part of the data failed", () => {
     const html = renderToStaticMarkup(
-      <WildlifePanel stationName="Test Station" species={[heron]} notice="Conservation status data is currently unavailable." />,
+      <WildlifePanel stationName="Test Station" species={[heron]} notice="Conservation status data is currently unavailable." retrievedAt={retrieved} />,
     );
     expect(html).toContain('role="status"');
     expect(html).toContain("Conservation status data is currently unavailable.");

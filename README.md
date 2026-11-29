@@ -37,7 +37,7 @@ No API keys or environment variables are needed to run it. (NatureServe's access
 3. `WaterQualityService` asks the USGS Water Data API for the station's latest readings
    through `ApiClient`, keeps the newest reading per parameter, and attaches the
    plain-language text from `src/lib/data/explanations.json`.
-4. `SpeciesService` asks iNaturalist for species seen within 5 km of the station, then looks up
+4. `SpeciesService` asks iNaturalist for animals and plants seen within 5 km of the station, then looks up
    each species' conservation rank in NatureServe. The wildlife panel has its own loading and
    error state, so a wildlife outage never hides the water cards.
 5. If a provider is slow or down, `FallbackService` shows the last saved copy of that station's
@@ -54,7 +54,7 @@ No API keys or environment variables are needed to run it. (NatureServe's access
 - `src/lib/wildlifeParser.ts` turns iNaturalist and NatureServe responses into species and status
 - `src/lib/services` station, water-quality, and fallback services
 - `src/lib/repositories` station and explanation lookups, and the saved-response cache
-- `src/lib/data` stations and explanation text
+- `src/lib/data` stations and explanation text (`stationData.test.ts` checks the station list)
 
 ## Tests
 
@@ -72,10 +72,10 @@ No API keys or environment variables are needed to run it. (NatureServe's access
 
 ## Known limitations (beta)
 
-- Only one station is configured (SF Bay at the San Mateo Bridge).
-- Dissolved oxygen and pH show "Not available" because this station has no current reading.
+- Four stations are configured (San Mateo Bridge, Pier 17, Alcatraz Island, Dumbarton Bridge). Not every station reports every measurement; USGS lists temperature, conductance and turbidity for the added ones, so dissolved oxygen and pH show "Not available" there too.
+- Dissolved oxygen and pH show "Not available" at stations with no current reading.
 - Where a station has two sensors for one parameter, the app shows one of them.
-- Wildlife shows community sightings within 5 km, not a complete species list, and favors commonly
+- Wildlife shows community sightings of animals (up to 10) and plants (up to 4) within 5 km, with the time they were retrieved. It is not a complete species list, and favors commonly
   reported species. A species with no NatureServe record shows "No conservation status on record",
   which does not mean it is not at risk. Species are matched to NatureServe by scientific name, so
   a renamed species can show no status.

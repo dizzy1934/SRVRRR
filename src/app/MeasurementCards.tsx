@@ -1,21 +1,10 @@
+import { formatPacific } from "../lib/formatTime";
 import { PARAMETERS } from "../lib/parameters";
 import { Measurement } from "../lib/types";
 
 interface MeasurementCardsProps {
   stationName: string;
   measurements: Measurement[];
-}
-
-function formatTime(date: Date): string {
-  return date.toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone: "America/Los_Angeles",
-    timeZoneName: "short",
-  });
 }
 
 export function MeasurementCards({ stationName, measurements }: MeasurementCardsProps) {
@@ -40,7 +29,7 @@ export function MeasurementCards({ stationName, measurements }: MeasurementCards
                     {measurement.value} {measurement.unit}
                   </p>
                   <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-                    Measured {formatTime(measurement.collectedAt)}
+                    Measured {formatPacific(measurement.collectedAt)}
                   </p>
                   {measurement.explanation && (
                     <p className="mt-2 text-sm">
