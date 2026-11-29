@@ -80,7 +80,14 @@ async function Wildlife({ searchParams }: { searchParams: SearchParams }) {
     return <FallbackNotice className="mt-10" message={result.message ?? "Wildlife data is currently unavailable."} />;
   }
 
-  return <WildlifePanel stationName={station.name} species={result.data} notice={result.message} />;
+  return (
+    <WildlifePanel
+      stationName={station.name}
+      species={result.data}
+      notice={result.message}
+      retrievedAt={result.retrievedAt}
+    />
+  );
 }
 
 export default function Home({ searchParams }: { searchParams: SearchParams }) {

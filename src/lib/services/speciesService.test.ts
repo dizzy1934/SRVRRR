@@ -134,4 +134,80 @@ describe("SpeciesService", () => {
     const result = await service.getSpecies(station);
     expect(result.data.every((s) => s.status === null)).toBe(true);
   });
+
+  describe("plants", () => {
+    const plantBody = {
+      results: [
+        { count: 5, taxon: { id: 50, name: "Salicornia pacifica", preferred_common_name: "Pickleweed", iconic_taxon_name: "Plantae" } },
+      ],
+    };
+    // Answers by which group of organisms was requested.
+
+    it("asks for animals and plants separately and shows both", async () => {
+      const urls: string[] = [];
+      const service = makeService(
+        async (u) => {
+          urls.push(u);
+          return fakeResponse(u.includes("iconic_taxa=Plantae") ? plantBody : inatBody);
+        },
+        async () => fakeResponse({ results: [] }),
+      );
+      const result = await service.getSpecies(station);
+      expect(urls).toHaveLength(2);
+      expect(result.data).toHaveLength(3);
+      expect(result.data.map((s) => s.organismType)).toContain("Plant");
+      expect(result.message).toBeNull();
+    });
+
+    it("still shows animals, with a notice, when only the plants request fails", async () => {
+      const spy = jest.spyOn(console, "error").mockImplementation(() => {});
+      const service = makeService(
+        async (u) => (u.includes("iconic_taxa=Plantae") ? fakeResponse({}, 500) : fakeResponse(inatBody)),
+        async () => fakeResponse({ results: [] }),
+      );
+      const result = await service.getSpecies(station);
+      expect(result.isFallback).toBe(false);
+      expect(result.data).toHaveLength(2);
+      expect(result.message).toBe("Plant sightings are currently unavailable.");
+      spy.mockRestore();
+    });
+
+    it("falls back when the animals request fails, even if plants load", async () => {
+      const spy = jest.spyOn(console, "error").mockImplementation(() => {});
+      const service = makeService(
+        async (u) => (u.includes("iconic_taxa=Plantae") ? fakeResponse(plantBody) : fakeResponse({}, 500)),
+        async () => fakeResponse({ results: [] }),
+      );
+      const result = await service.getSpecies(station);
+      expect(result.isFallback).toBe(true);
+      expect(result.data).toEqual([]);
+      spy.mockRestore();
+    });
+
+    it("lists a species once when both requests return it", async () => {
+      const service = makeService(
+        async () => fakeResponse(inatBody),
+        async () => fakeResponse({ results: [] }),
+      );
+      const result = await service.getSpecies(station);
+      expect(result.data).toHaveLength(2);
+    });
+
+    it("does not save a partial result, so a later failure never shows incomplete saved data", async () => {
+      const spy = jest.spyOn(console, "error").mockImplementation(() => {});
+      let phase = 0; // 0: plants fail, 1: everything fails
+      const service = makeService(
+        async (u) => {
+          if (phase === 1) return fakeResponse({}, 500);
+          return u.includes("iconic_taxa=Plantae") ? fakeResponse({}, 500) : fakeResponse(inatBody);
+        },
+        async () => fakeResponse({ results: [] }),
+      );
+      await service.getSpecies(station);
+      phase = 1;
+      const result = await service.getSpecies(station);
+      expect(result.data).toEqual([]); // nothing saved, so a plain unavailable message
+      spy.mockRestore();
+    });
+  });
 });

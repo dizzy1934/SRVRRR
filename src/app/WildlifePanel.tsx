@@ -1,4 +1,5 @@
 import { FallbackNotice } from "./FallbackNotice";
+import { formatPacific } from "../lib/formatTime";
 import { SpeciesObservation } from "../lib/types";
 
 interface WildlifePanelProps {
@@ -6,17 +7,19 @@ interface WildlifePanelProps {
   species: SpeciesObservation[];
   // Set when part of the data (such as conservation status) could not load.
   notice: string | null;
+  // When these sightings were retrieved (the saved time if saved data is shown).
+  retrievedAt: Date;
 }
 
-export function WildlifePanel({ stationName, species, notice }: WildlifePanelProps) {
+export function WildlifePanel({ stationName, species, notice, retrievedAt }: WildlifePanelProps) {
   return (
     <section aria-labelledby="wildlife-heading" className="mt-10">
       <h2 id="wildlife-heading" className="text-xl font-semibold">
         Wildlife seen near {stationName}
       </h2>
       <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-        Community sightings from iNaturalist within about 5 km. This is not a complete
-        list of the animals that live here.
+        Community sightings of animals and plants from iNaturalist within about 5 km. This is
+        not a complete list of the species that live here. Retrieved {formatPacific(retrievedAt)}.
       </p>
 
       {notice && <FallbackNotice className="mt-3 text-sm" message={notice} />}

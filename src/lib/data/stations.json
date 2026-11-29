@@ -5,5 +5,26 @@
     "latitude": 37.5844,
     "longitude": -122.2508,
     "dataSource": "USGS"
+  },
+  {
+    "stationId": "USGS-374811122235001",
+    "name": "SF Bay at Pier 17, San Francisco",
+    "latitude": 37.8031,
+    "longitude": -122.3972,
+    "dataSource": "USGS"
+  },
+  {
+    "stationId": "USGS-374938122251801",
+    "name": "SF Bay at Alcatraz Island (northeast shore)",
+    "latitude": 37.8272,
+    "longitude": -122.4217,
+    "dataSource": "USGS"
+  },
+  {
+    "stationId": "USGS-373015122071000",
+    "name": "South SF Bay at the Dumbarton Bridge",
+    "latitude": 37.5042,
+    "longitude": -122.1194,
+    "dataSource": "USGS"
   }
 ]
