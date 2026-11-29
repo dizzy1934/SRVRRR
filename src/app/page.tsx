@@ -3,6 +3,7 @@ import { speciesService, stationService, waterQualityService } from "../lib/appS
 import { FallbackNotice } from "./FallbackNotice";
 import { MeasurementCards } from "./MeasurementCards";
 import { StationList } from "./StationList";
+import { StationMap } from "./StationMap";
 import { WildlifePanel } from "./WildlifePanel";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
@@ -18,12 +19,12 @@ async function Stations({ searchParams }: { searchParams: SearchParams }) {
   const query = first(params.q);
   const selected = first(params.station);
   const stations = await stationService.search(query);
+  const selectedId = selected === "" ? null : selected;
   return (
-    <StationList
-      stations={stations}
-      query={query}
-      selectedId={selected === "" ? null : selected}
-    />
+    <>
+      <StationMap stations={stations} selectedId={selectedId} />
+      <StationList stations={stations} query={query} selectedId={selectedId} />
+    </>
   );
 }
 
