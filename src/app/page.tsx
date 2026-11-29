@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { speciesService, stationService, waterQualityService } from "../lib/appServices";
+import { FallbackNotice } from "./FallbackNotice";
 import { MeasurementCards } from "./MeasurementCards";
 import { StationList } from "./StationList";
 import { WildlifePanel } from "./WildlifePanel";
@@ -49,18 +50,18 @@ async function Readings({ searchParams }: { searchParams: SearchParams }) {
 
   const result = await waterQualityService.getMeasurements(station.stationId);
 
+  // Nothing to show: just the message
   if (result.isFallback && result.data.length === 0) {
-    return (
-      <p
-        role="status"
-        className="mt-8 rounded border border-amber-400 bg-amber-50 p-3 text-amber-900 dark:bg-amber-950 dark:text-amber-100"
-      >
-        {result.message}
-      </p>
-    );
+    return <FallbackNotice message={result.message ?? "Water quality data is currently unavailable."} />;
   }
 
-  return <MeasurementCards stationName={station.name} measurements={result.data} />;
+  // Saved data keeps its original dates; the notice says it may be out of date
+  return (
+    <>
+      {result.isFallback && result.message && <FallbackNotice message={result.message} />}
+      <MeasurementCards stationName={station.name} measurements={result.data} />
+    </>
+  );
 }
 
 // Wildlife has its own Suspense boundary and its own failure message, so a
@@ -76,14 +77,7 @@ async function Wildlife({ searchParams }: { searchParams: SearchParams }) {
   const result = await speciesService.getSpecies(station);
 
   if (result.isFallback && result.data.length === 0) {
-    return (
-      <p
-        role="status"
-        className="mt-10 rounded border border-amber-400 bg-amber-50 p-3 text-amber-900 dark:bg-amber-950 dark:text-amber-100"
-      >
-        {result.message}
-      </p>
-    );
+    return <FallbackNotice className="mt-10" message={result.message ?? "Wildlife data is currently unavailable."} />;
   }
 
   return <WildlifePanel stationName={station.name} species={result.data} notice={result.message} />;

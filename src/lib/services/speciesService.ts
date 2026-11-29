@@ -56,7 +56,10 @@ export class SpeciesService {
       }
     } catch (err) {
       if (err instanceof ApiFault) {
-        return this.fallback.handle<SpeciesObservation[]>(err, []);
+        return this.fallback.handle<SpeciesObservation[]>(err, [], {
+          module: "M3",
+          cacheKey: this.cacheKey(station.stationId),
+        });
       }
       throw err;
     }
@@ -80,7 +83,7 @@ export class SpeciesService {
           return { ...s, status: parseStatus(found.results, s) };
         } catch (err) {
           if (err instanceof ApiFault) {
-            if (!statusFailed) this.fallback.logFailure(err); // log once, not ten times
+            if (!statusFailed) this.fallback.logFailure(err, "partial", "M3"); // log once, not ten times
             statusFailed = true;
             return s;
           }
@@ -89,12 +92,21 @@ export class SpeciesService {
       }),
     );
 
-    // 3. Wrap and return
+    // 3. Save a complete result for later (not one with missing statuses)
+    if (!statusFailed) {
+      this.fallback.remember(this.cacheKey(station.stationId), withStatus);
+    }
+
+    // 4. Wrap and return
     return {
       data: withStatus,
       isFallback: false,
       retrievedAt: new Date(),
       message: statusFailed ? STATUS_UNAVAILABLE : null,
     };
+  }
+
+  private cacheKey(stationId: string): string {
+    return `inaturalist:species:${stationId}`;
   }
 }

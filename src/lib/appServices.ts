@@ -6,11 +6,14 @@ import { SpeciesService } from "./services/speciesService";
 import { StationService } from "./services/stationService";
 import { WaterQualityService } from "./services/waterQualityService";
 
+// One shared FallbackService so saved responses are kept in one place.
+const fallbackService = new FallbackService();
+
 export const stationService = new StationService(new StationRepository());
 
 export const waterQualityService = new WaterQualityService(
   new ApiClient({ baseUrl: "https://api.waterdata.usgs.gov/ogcapi/v1", provider: "USGS" }),
-  new FallbackService(),
+  fallbackService,
   new ExplanationStore(),
 );
 
@@ -19,5 +22,5 @@ export const waterQualityService = new WaterQualityService(
 export const speciesService = new SpeciesService(
   new ApiClient({ baseUrl: "https://api.inaturalist.org/v1", provider: "iNaturalist" }),
   new ApiClient({ baseUrl: "https://explorer.natureserve.org/api", provider: "NatureServe" }),
-  new FallbackService(),
+  fallbackService,
 );

@@ -72,4 +72,52 @@ describe("WaterQualityService", () => {
     expect(result.isFallback).toBe(true);
     spy.mockRestore();
   });
+
+  it("keeps a reading of zero as a real value", async () => {
+    const service = makeService(async () =>
+      fakeResponse({ features: [feature("00300", "0", "2026-11-02T00:00:00Z", "mg/l")] }),
+    );
+    const result = await service.getMeasurements("USGS-1");
+    expect(result.data).toHaveLength(1);
+    expect(result.data[0].value).toBe(0);
+  });
+
+  it("returns a normal empty result (not a fallback) when USGS has no records", async () => {
+    const service = makeService(async () => fakeResponse({ features: [] }));
+    const result = await service.getMeasurements("USGS-1");
+    expect(result).toMatchObject({ data: [], isFallback: false, message: null });
+  });
+
+  it("shows saved readings with their original time when USGS fails later", async () => {
+    const spy = jest.spyOn(console, "error").mockImplementation(() => {});
+    let fail = false;
+    const service = makeService(async () =>
+      fail
+        ? fakeResponse({}, 500)
+        : fakeResponse({ features: [feature("00010", "18.1", "2026-11-02T01:45:00Z")] }),
+    );
+
+    await service.getMeasurements("USGS-1"); // succeeds and is saved
+    fail = true;
+    const result = await service.getMeasurements("USGS-1");
+
+    expect(result.isFallback).toBe(true);
+    expect(result.data).toHaveLength(1);
+    expect(result.data[0].collectedAt.toISOString()).toBe("2026-11-02T01:45:00.000Z");
+    expect(result.message).toContain("may be out of date");
+    spy.mockRestore();
+  });
+
+  it("does not show another station's saved readings", async () => {
+    const spy = jest.spyOn(console, "error").mockImplementation(() => {});
+    let fail = false;
+    const service = makeService(async () =>
+      fail ? fakeResponse({}, 500) : fakeResponse({ features: [feature("00010", "18.1", "2026-11-02T01:45:00Z")] }),
+    );
+    await service.getMeasurements("USGS-1");
+    fail = true;
+    const other = await service.getMeasurements("USGS-2");
+    expect(other.data).toEqual([]);
+    spy.mockRestore();
+  });
 });
