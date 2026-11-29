@@ -40,7 +40,10 @@ No API keys or environment variables are needed to run it. (NatureServe's access
 4. `SpeciesService` asks iNaturalist for species seen within 5 km of the station, then looks up
    each species' conservation rank in NatureServe. The wildlife panel has its own loading and
    error state, so a wildlife outage never hides the water cards.
-5. If a provider is slow or down, `FallbackService` returns a readable message instead of an error.
+5. If a provider is slow or down, `FallbackService` shows the last saved copy of that station's
+   data with its original dates and an "may be out of date" notice. If nothing was saved yet, it
+   shows a readable message instead of an error. Failures are logged as one line (module,
+   provider, fault type, and whether saved data was shown), never with credentials.
 
 ## Project layout
 
@@ -50,18 +53,34 @@ No API keys or environment variables are needed to run it. (NatureServe's access
 - `src/lib/usgsParser.ts` and `parameters.ts` turn USGS readings into measurements
 - `src/lib/wildlifeParser.ts` turns iNaturalist and NatureServe responses into species and status
 - `src/lib/services` station, water-quality, and fallback services
-- `src/lib/repositories` station and explanation lookups
+- `src/lib/repositories` station and explanation lookups, and the saved-response cache
 - `src/lib/data` stations and explanation text
 
 ## Tests
 
-`npm test` runs Jest tests for `ApiClient` (success, HTTP error, bad JSON, wrong shape,
-network error, timeout), `StationService`, `WaterQualityService`, `SpeciesService`,
-`FallbackService`, the USGS and wildlife parsers, `pickLatest`, and `ExplanationStore`.
-Services are tested with a fake network, so no live API is called.
+`npm test` runs Jest tests (no live API is ever called):
+
+- Unit: `ApiClient` (success, HTTP error, bad JSON, wrong shape, network error, timeout),
+  `StationService`, `WaterQualityService`, `SpeciesService`, `FallbackService` (with and without
+  saved data, failing cache), `ResponseCache`, the USGS and wildlife parsers, `pickLatest`,
+  `ExplanationStore`
+- UI components: states of the measurement cards, wildlife panel and fallback notice
+  (available, missing, empty, notice)
+- Integration (`src/lib/integration.test.ts`): station handoff to water and wildlife, water and
+  wildlife failing independently, a hung wildlife request not delaying water, faults reaching
+  `FallbackService`, and station changes not mixing data
 
 ## Known limitations (beta)
 
 - Only one station is configured (SF Bay at the San Mateo Bridge).
 - Dissolved oxygen and pH show "Not available" because this station has no current reading.
 - Where a station has two sensors for one parameter, the app shows one of them.
+- Wildlife shows community sightings within 5 km, not a complete species list, and favors commonly
+  reported species. A species with no NatureServe record shows "No conservation status on record",
+  which does not mean it is not at risk. Species are matched to NatureServe by scientific name, so
+  a renamed species can show no status.
+- The iNaturalist and NatureServe response shapes were checked against live responses on
+  Nov 26, 2026. Neither needed an API key.
+- Saved data for the fallback is kept in server memory, so it is lost when the server restarts and
+  only exists after a station has loaded once. A database-backed cache is future work.
+- No map yet; stations are chosen from the list.

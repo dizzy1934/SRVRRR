@@ -1,3 +1,4 @@
+import { FallbackNotice } from "./FallbackNotice";
 import { SpeciesObservation } from "../lib/types";
 
 interface WildlifePanelProps {
@@ -18,14 +19,7 @@ export function WildlifePanel({ stationName, species, notice }: WildlifePanelPro
         list of the animals that live here.
       </p>
 
-      {notice && (
-        <p
-          role="status"
-          className="mt-3 rounded border border-amber-400 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100"
-        >
-          {notice}
-        </p>
-      )}
+      {notice && <FallbackNotice className="mt-3 text-sm" message={notice} />}
 
       {species.length === 0 ? (
         <p className="mt-4 text-zinc-600 dark:text-zinc-400">

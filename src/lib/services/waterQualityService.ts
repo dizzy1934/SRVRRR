@@ -56,16 +56,24 @@ export class WaterQualityService {
         translated.push(await this.translate(measurement));
       }
 
-      // 5. Wrap the result and return it
+      // 5. Save a copy in case USGS fails next time, then wrap and return
+      this.fallback.remember(this.cacheKey(stationId), translated);
       return { data: translated, isFallback: false, retrievedAt: new Date(), message: null };
     } catch (err) {
       // 6. A known failure becomes a friendly fallback result
       if (err instanceof ApiFault) {
-        return this.fallback.handle<Measurement[]>(err, []);
+        return this.fallback.handle<Measurement[]>(err, [], {
+          module: "M2",
+          cacheKey: this.cacheKey(stationId),
+        });
       }
       // Anything else is a bug in our code; don't hide it
       throw err;
     }
+  }
+
+  private cacheKey(stationId: string): string {
+    return `usgs:latest:${stationId}`;
   }
 
   // Pairs a measurement with its explanation, if one exists.

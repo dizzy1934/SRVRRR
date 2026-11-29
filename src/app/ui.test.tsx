@@ -1,0 +1,86 @@
+// UI component states (SFDS 11.1): available, empty, missing-data and fallback.
+// Components are rendered to plain HTML text; no browser is needed.
+
+import { renderToStaticMarkup } from "react-dom/server";
+import { FallbackNotice } from "./FallbackNotice";
+import { MeasurementCards } from "./MeasurementCards";
+import { WildlifePanel } from "./WildlifePanel";
+import { Measurement, SpeciesObservation } from "../lib/types";
+
+const temp: Measurement = {
+  stationId: "S1",
+  parameterCode: "00010",
+  parameterName: "Water temperature",
+  value: 18.1,
+  unit: "°C",
+  collectedAt: new Date("2026-11-02T01:45:00Z"),
+  sourceUrl: "https://waterdata.usgs.gov/monitoring-location/S1/",
+};
+
+const heron: SpeciesObservation = {
+  taxonId: 2,
+  commonName: "Great Blue Heron",
+  scientificName: "Ardea herodias",
+  organismType: "Bird",
+  imageUrl: null,
+  status: { taxonId: 2, statusCode: "G5", statusLabel: "Secure", source: "NatureServe" },
+};
+
+describe("MeasurementCards", () => {
+  it("shows the value, unit, time and source link for an available reading", () => {
+    const html = renderToStaticMarkup(<MeasurementCards stationName="Test Station" measurements={[temp]} />);
+    expect(html).toContain("18.1 °C");
+    expect(html).toContain("Nov 1, 2026"); // Pacific time of the original timestamp
+    expect(html).toContain("waterdata.usgs.gov");
+  });
+
+  it("shows 'Not available' for a missing reading, never zero", () => {
+    const html = renderToStaticMarkup(<MeasurementCards stationName="Test Station" measurements={[temp]} />);
+    expect(html).toContain("Not available");
+    expect(html).not.toContain("0 mg/L");
+  });
+
+  it("shows every parameter as not available when there are no readings", () => {
+    const html = renderToStaticMarkup(<MeasurementCards stationName="Test Station" measurements={[]} />);
+    expect(html.split("Not available").length - 1).toBe(4);
+  });
+});
+
+describe("WildlifePanel", () => {
+  it("shows names, type and conservation status", () => {
+    const html = renderToStaticMarkup(<WildlifePanel stationName="Test Station" species={[heron]} notice={null} />);
+    expect(html).toContain("Great Blue Heron");
+    expect(html).toContain("Ardea herodias");
+    expect(html).toContain("Secure (G5, NatureServe)");
+  });
+
+  it("still shows a species with no image or conservation status", () => {
+    const bare: SpeciesObservation = { ...heron, commonName: null, status: null };
+    const html = renderToStaticMarkup(<WildlifePanel stationName="Test Station" species={[bare]} notice={null} />);
+    expect(html).toContain("Ardea herodias");
+    expect(html).toContain("No conservation status on record");
+    expect(html).not.toContain("<img");
+  });
+
+  it("shows an empty message when there are no sightings", () => {
+    const html = renderToStaticMarkup(<WildlifePanel stationName="Test Station" species={[]} notice={null} />);
+    expect(html).toContain("No recent sightings");
+  });
+
+  it("shows a notice above the species when part of the data failed", () => {
+    const html = renderToStaticMarkup(
+      <WildlifePanel stationName="Test Station" species={[heron]} notice="Conservation status data is currently unavailable." />,
+    );
+    expect(html).toContain('role="status"');
+    expect(html).toContain("Conservation status data is currently unavailable.");
+    expect(html).toContain("Great Blue Heron");
+  });
+});
+
+describe("FallbackNotice", () => {
+  it("is announced to screen readers and shows its message as text", () => {
+    const html = renderToStaticMarkup(<FallbackNotice message="Wildlife data is currently unavailable." />);
+    expect(html).toContain('role="status"');
+    expect(html).toContain("Wildlife data is currently unavailable.");
+  });
+});

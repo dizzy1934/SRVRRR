@@ -102,4 +102,36 @@ describe("SpeciesService", () => {
     expect(result.message).toBe("Conservation status data is currently unavailable.");
     expect(spy).toHaveBeenCalledTimes(1); // logged once, not once per species
   });
+
+  it("shows saved species when iNaturalist fails after an earlier success", async () => {
+    let fail = false;
+    const service = makeService(
+      async () => (fail ? fakeResponse({}, 500) : fakeResponse(inatBody)),
+      async () => fakeResponse({ results: [] }),
+    );
+    await service.getSpecies(station);
+    fail = true;
+    const result = await service.getSpecies(station);
+    expect(result.isFallback).toBe(true);
+    expect(result.data).toHaveLength(2);
+    expect(result.message).toContain("may be out of date");
+  });
+
+  it("keeps optional fields empty instead of dropping the species", async () => {
+    const service = makeService(
+      async () => fakeResponse({ results: [{ count: 1, taxon: { id: 9, name: "Genus species" } }] }),
+      async () => fakeResponse({ results: [] }),
+    );
+    const result = await service.getSpecies(station);
+    expect(result.data[0]).toMatchObject({ commonName: null, imageUrl: null, status: null });
+  });
+
+  it("does not attach another species' conservation record", async () => {
+    const service = makeService(
+      async () => fakeResponse(inatBody),
+      async () => fakeResponse({ results: [{ scientificName: "Completely different", roundedGRank: "G1" }] }),
+    );
+    const result = await service.getSpecies(station);
+    expect(result.data.every((s) => s.status === null)).toBe(true);
+  });
 });
