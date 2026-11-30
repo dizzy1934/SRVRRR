@@ -77,7 +77,13 @@ export interface NatureServeResponse {
 }
 
 export function isNatureServeResponse(body: unknown): body is NatureServeResponse {
-  return isRecord(body) && Array.isArray(body.results);
+  return isRecord(body) && Array.isArray(body.results) && body.results.every((row) =>
+    isRecord(row) && typeof row.scientificName === "string" &&
+    (row.roundedGRank === undefined || row.roundedGRank === null || typeof row.roundedGRank === "string"));
+}
+
+export function normalizeScientificName(name: string): string {
+  return name.trim().replace(/\s+/g, " ").toLowerCase();
 }
 
 // NatureServe global ranks: G1 is the most at risk, G5 the least (NatureServe rank system).
@@ -99,12 +105,12 @@ export function parseStatus(
   species: Pick<SpeciesObservation, "taxonId" | "scientificName">,
 ): ConservationStatus | null {
   if (!Array.isArray(results)) return null;
-  const wanted = species.scientificName.trim().toLowerCase();
+  const wanted = normalizeScientificName(species.scientificName);
 
   for (const row of results) {
     if (!isRecord(row)) continue;
     if (typeof row.scientificName !== "string") continue;
-    if (row.scientificName.trim().toLowerCase() !== wanted) continue;
+    if (normalizeScientificName(row.scientificName) !== wanted) continue;
 
     const rank = typeof row.roundedGRank === "string" ? row.roundedGRank.trim().toUpperCase() : "";
     const label = RANK_LABELS[rank];

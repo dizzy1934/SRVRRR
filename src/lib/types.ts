@@ -21,6 +21,7 @@ export interface Measurement {
     unit: string;
     collectedAt: Date;
     sourceUrl: string;
+    seriesId?: string;
     explanation?: MetricExplanation;
 }
 
@@ -31,6 +32,7 @@ export interface SpeciesObservation {
     organismType: string;
     imageUrl: string | null;
     status: ConservationStatus | null;
+    statusUnavailable?: boolean;
 }
 
 export interface ConservationStatus {
@@ -56,7 +58,7 @@ export class ApiFault extends Error {
     readonly httpStatus?: number;
 
     constructor(details: ApiFaultDetails) {
-        super('${details.provider} ${details.kind} fault on ${details.resource}');
+        super(`${details.provider} ${details.kind} fault on ${details.resource}`);
         this.name = "ApiFault";
         this.provider = details.provider;
         this.resource = details.resource;
@@ -70,6 +72,41 @@ export interface DataResult<T> {
     isFallback: boolean;
     retrievedAt: Date;
     message: string | null;
+    unavailable?: boolean;
+}
+
+export interface DateWindow {
+    startDate: string;
+    endDate: string;
+    startAt: string;
+    // Exclusive upper bound, at Pacific midnight.
+    endAt: string;
+}
+
+export interface Sightings {
+    species: SpeciesObservation[];
+    window: DateWindow;
+    groupWindows?: { animals: DateWindow; plants: DateWindow };
+}
+
+export interface TrendDay {
+    date: string;
+    value: number | null;
+    count: number;
+}
+
+export interface TrendSeries {
+    parameterCode: string;
+    parameterName: string;
+    seriesId: string | null;
+    unit: string;
+    days: TrendDay[];
+    sourceUrl: string;
+}
+
+export interface Trends {
+    series: TrendSeries[];
+    window: DateWindow;
 }
 
 

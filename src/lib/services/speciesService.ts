@@ -1,158 +1,108 @@
+import { createHash } from "node:crypto";
 import { ApiClient } from "../apiClient";
-import { ApiFault, DataResult, MonitoringStation, SpeciesObservation } from "../types";
+import { sightingsWindow, windowKey } from "../dateWindow";
+import { DataResult, DateWindow, MonitoringStation, Sightings, SpeciesObservation } from "../types";
+import { isSightings } from "../validation";
 import {
-  isInatResponse,
-  isNatureServeResponse,
-  parseSpeciesCount,
-  parseStatus,
+  isInatResponse, isNatureServeResponse, NatureServeResponse,
+  normalizeScientificName, parseSpeciesCount, parseStatus,
 } from "../wildlifeParser";
-import { FallbackService } from "./fallbackService";
+import { FallbackService, FRESH_MS } from "./fallbackService";
 
-// How far from the station to look for sightings, and how many to show of each kind.
-const RADIUS_KM = 5;
-const MAX_ANIMALS = 10;
-const MAX_PLANTS = 4;
-
-// Bay-relevant animals (birds, mammals, fish, reptiles, amphibians) and plants
-// are requested separately so plants do not crowd out animals, or the reverse.
 const ANIMAL_TAXA = "Aves,Mammalia,Actinopterygii,Reptilia,Amphibia";
-const PLANT_TAXA = "Plantae";
-
-// Shown when part of the wildlife data could not load but the rest did.
-const STATUS_UNAVAILABLE = "Conservation status data is currently unavailable.";
-const PLANTS_UNAVAILABLE = "Plant sightings are currently unavailable.";
-
-type PlantResult = { ok: true; species: SpeciesObservation[] } | { ok: false; fault: ApiFault };
 
 export class SpeciesService {
-  private readonly inat: ApiClient;
-  private readonly natureServe: ApiClient;
-  private readonly fallback: FallbackService;
+  constructor(
+    private readonly inat: ApiClient,
+    private readonly natureServe: ApiClient,
+    private readonly fallback: FallbackService,
+  ) {}
 
-  constructor(inat: ApiClient, natureServe: ApiClient, fallback: FallbackService) {
-    this.inat = inat;
-    this.natureServe = natureServe;
-    this.fallback = fallback;
-  }
-
-  // SFDS Algorithm A3. Never throws for a provider failure: the wildlife panel
-  // must fail on its own without taking the water cards down (TC-006).
-  async getSpecies(station: MonitoringStation): Promise<DataResult<SpeciesObservation[]>> {
-    // 1. Ask iNaturalist for plants and animals near the station, side by side.
-    //    A plants failure is tolerated; an animals failure is not.
-    const plantsRequest: Promise<PlantResult> = this.fetchSightings(station, PLANT_TAXA, MAX_PLANTS).then(
-      (species) => ({ ok: true as const, species }),
-      (err: unknown) => {
-        if (err instanceof ApiFault) return { ok: false as const, fault: err };
-        throw err;
-      },
-    );
-
-    let animals: SpeciesObservation[];
-    try {
-      animals = await this.fetchSightings(station, ANIMAL_TAXA, MAX_ANIMALS);
-    } catch (err) {
-      await plantsRequest.catch(() => undefined); // do not leave it dangling
-      if (err instanceof ApiFault) {
-        return this.fallback.handle<SpeciesObservation[]>(err, [], {
-          module: "M3",
-          cacheKey: this.cacheKey(station.stationId),
-        });
-      }
-      throw err;
-    }
-
-    const plants = await plantsRequest;
-    let plantsFailed = false;
-    let plantSpecies: SpeciesObservation[] = [];
-    if (plants.ok) {
-      plantSpecies = plants.species;
-    } else {
-      plantsFailed = true;
-      this.fallback.logFailure(plants.fault, "partial", "M3");
-    }
-
-    // Combine, dropping any species that appears in both lists
+  // Sightings never await NatureServe. Each group has its own reusable snapshot.
+  async getSightings(station: MonitoringStation, now = new Date()): Promise<DataResult<Sightings>> {
+    const window = sightingsWindow(now);
+    const [animals, plants] = await Promise.all([
+      this.fetchSightings(station, "animals", ANIMAL_TAXA, 10, window),
+      this.fetchSightings(station, "plants", "Plantae", 4, window),
+    ]);
     const seen = new Set<number>();
-    const species: SpeciesObservation[] = [];
-    for (const item of [...animals, ...plantSpecies]) {
-      if (seen.has(item.taxonId)) continue;
+    const species = [...animals.data.species, ...plants.data.species].filter((item) => {
+      if (seen.has(item.taxonId)) return false;
       seen.add(item.taxonId);
-      species.push(item);
-    }
-
-    // 2. Look up each species' conservation status. A failure here only
-    //    leaves that species' status empty; the sightings still show.
-    let statusFailed = false;
-    const withStatus = await Promise.all(
-      species.map(async (s) => {
-        try {
-          const found = await this.natureServe.post(
-            "data/speciesSearch",
-            {
-              criteriaType: "species",
-              textCriteria: [{ paramType: "quickSearch", searchToken: s.scientificName }],
-            },
-            isNatureServeResponse,
-          );
-          return { ...s, status: parseStatus(found.results, s) };
-        } catch (err) {
-          if (err instanceof ApiFault) {
-            if (!statusFailed) this.fallback.logFailure(err, "partial", "M3"); // log once, not once per species
-            statusFailed = true;
-            return s;
-          }
-          throw err;
-        }
-      }),
-    );
-
-    // 3. Save a complete result for later (not one with anything missing)
-    if (!statusFailed && !plantsFailed) {
-      this.fallback.remember(this.cacheKey(station.stationId), withStatus);
-    }
-
-    // 4. Wrap and return
-    const notices: string[] = [];
-    if (plantsFailed) notices.push(PLANTS_UNAVAILABLE);
-    if (statusFailed) notices.push(STATUS_UNAVAILABLE);
+      return true;
+    });
+    const notices = [animals, plants].flatMap((result, index) => {
+      if (!result.message) return [];
+      return [result.unavailable
+        ? `${index === 0 ? "Animal" : "Plant"} sightings are currently unavailable.`
+        : `${index === 0 ? "Animal" : "Plant"} sightings: ${result.message}`];
+    });
+    const unavailable = Boolean(animals.unavailable && plants.unavailable);
+    const displayedWindow = windowKey(animals.data.window) === windowKey(plants.data.window) ? animals.data.window : window;
     return {
-      data: withStatus,
-      isFallback: false,
-      retrievedAt: new Date(),
-      message: notices.length > 0 ? notices.join(" ") : null,
+      data: { species, window: displayedWindow, groupWindows: { animals: animals.data.window, plants: plants.data.window } },
+      isFallback: animals.isFallback && plants.isFallback,
+      retrievedAt: new Date(Math.min(animals.retrievedAt.getTime(), plants.retrievedAt.getTime())),
+      unavailable,
+      message: unavailable ? animals.message : (notices.join(" ") || null),
     };
   }
 
-  // One iNaturalist request for one group of organisms near the station.
-  private async fetchSightings(
-    station: MonitoringStation,
-    taxa: string,
-    limit: number,
-  ): Promise<SpeciesObservation[]> {
-    const response = await this.inat.get(
-      "observations/species_counts",
-      {
-        lat: station.latitude,
-        lng: station.longitude,
-        radius: RADIUS_KM,
-        iconic_taxa: taxa,
-        quality_grade: "research",
-        per_page: limit,
-        locale: "en",
-      },
-      isInatResponse,
-    );
-
-    const found: SpeciesObservation[] = [];
-    for (const item of response.results) {
-      const parsed = parseSpeciesCount(item);
-      if (parsed !== null) found.push(parsed);
-    }
-    return found;
+  getRanks(species: SpeciesObservation[]): Promise<DataResult<NatureServeResponse>> {
+    const names = [...new Set(species.map((s) => normalizeScientificName(s.scientificName)))].sort();
+    const key = createHash("sha256").update(JSON.stringify(names)).digest("hex");
+    return this.fallback.load(`natureserve:ranks:${key}`, {
+      freshMs: FRESH_MS.ranks, module: "M3", provider: "NatureServe", resource: "data/speciesSearch",
+      empty: { results: [] }, validate: isNatureServeResponse,
+      load: async () => names.length === 0 ? { results: [] } : this.natureServe.post(
+        "data/speciesSearch",
+        {
+          criteriaType: "species",
+          textCriteria: names.map((name) => ({
+            paramType: "textSearch", searchToken: name, matchAgainst: "scientificName", operator: "equals",
+          })),
+          pagingOptions: { page: 0, recordsPerPage: 100 },
+        },
+        isNatureServeResponse,
+      ),
+    });
   }
 
-  private cacheKey(stationId: string): string {
-    return `inaturalist:species:${stationId}`;
+  // Retained for module consumers that need a fully enriched result. The page
+  // calls getSightings and getRanks separately so it can stream the two stages.
+  async getSpecies(station: MonitoringStation): Promise<DataResult<SpeciesObservation[]>> {
+    const sightings = await this.getSightings(station);
+    if (sightings.unavailable) return { ...sightings, data: [] };
+    const ranks = await this.getRanks(sightings.data.species);
+    return {
+      ...sightings,
+      data: sightings.data.species.map((s) => ({
+        ...s, status: parseStatus(ranks.data.results, s), statusUnavailable: ranks.unavailable ?? false,
+      })),
+      message: [sightings.message, ranks.message].filter(Boolean).join(" ") || null,
+    };
+  }
+
+  private fetchSightings(
+    station: MonitoringStation, group: string, taxa: string, limit: number, window: DateWindow,
+  ): Promise<DataResult<Sightings>> {
+    return this.fallback.load(`inaturalist:sightings:${station.stationId}:${group}`, {
+      freshMs: FRESH_MS.sightings, window: windowKey(window), module: "M3", provider: "iNaturalist",
+      resource: `observations/species_counts:${group}`, empty: { species: [], window }, validate: isSightings,
+      load: async () => {
+        const response = await this.inat.get("observations/species_counts", {
+          lat: station.latitude, lng: station.longitude, radius: 5, iconic_taxa: taxa,
+          quality_grade: "research", d1: window.startDate, d2: window.endDate,
+          per_page: limit, locale: "en",
+        }, isInatResponse);
+        return {
+          window,
+          species: response.results.flatMap((item) => {
+            const parsed = parseSpeciesCount(item);
+            return parsed ? [parsed] : [];
+          }),
+        };
+      },
+    });
   }
 }

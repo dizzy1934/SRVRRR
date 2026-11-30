@@ -1,5 +1,6 @@
 import { Measurement } from "./types";
 import { PARAMETERS } from "./parameters";
+import { isRecord } from "./validation";
 
 // The parts of a USGS reading that we actually use.
 export interface UsgsFeature {
@@ -9,6 +10,7 @@ export interface UsgsFeature {
     time: string;
     value: string | null;
     unit_of_measure: string;
+    time_series_id?: string;
   };
 }
 
@@ -23,8 +25,13 @@ function formatUnit(raw: string): string {
   return UNIT_LABELS[raw] ?? raw;
 }
 
-export function parseFeature(feature: UsgsFeature): Measurement | null {
-  const props = feature.properties;
+export function parseFeature(feature: unknown): Measurement | null {
+  if (!isRecord(feature) || !isRecord(feature.properties)) return null;
+  const p = feature.properties;
+  if (typeof p.monitoring_location_id !== "string" || typeof p.parameter_code !== "string" ||
+      typeof p.time !== "string" || !Number.isFinite(Date.parse(p.time)) ||
+      (p.value !== null && typeof p.value !== "string") || typeof p.unit_of_measure !== "string") return null;
+  const props = (feature as unknown as UsgsFeature).properties;
 
   // 1. If this isn't one of our four parameters, return null
   const info = PARAMETERS.find((p) => p.code === props.parameter_code);
@@ -35,7 +42,7 @@ export function parseFeature(feature: UsgsFeature): Measurement | null {
 
   // 3. Convert the value from text to a number; if that fails, return null
   const value = Number(props.value);
-  if (Number.isNaN(value)) return null;
+  if (!Number.isFinite(value)) return null;
 
   // 4. Build and return a Measurement
   return {
@@ -46,6 +53,7 @@ export function parseFeature(feature: UsgsFeature): Measurement | null {
     unit: formatUnit(props.unit_of_measure),
     collectedAt: new Date(props.time),
     sourceUrl: `https://waterdata.usgs.gov/monitoring-location/${props.monitoring_location_id}/`,
+    ...(typeof props.time_series_id === "string" && props.time_series_id !== "" ? { seriesId: props.time_series_id } : {}),
   };
 }
 
@@ -58,7 +66,8 @@ export function pickLatest(measurements: Measurement[]): Measurement[] {
   //    - if it already holds one, replace it only if this one is NEWER
   for (const m of measurements) {
     const current = best.get(m.parameterCode);
-    if (current === undefined || m.collectedAt.getTime() > current.collectedAt.getTime()) {
+    if (current === undefined || m.collectedAt.getTime() > current.collectedAt.getTime() ||
+        (m.collectedAt.getTime() === current.collectedAt.getTime() && (m.seriesId ?? "") < (current.seriesId ?? ""))) {
       best.set(m.parameterCode, m);
     }
   }

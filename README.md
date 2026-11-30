@@ -15,35 +15,34 @@ You need Node.js 20 or newer and Git.
 ```bash
 git clone https://github.com/dizzy1934/SRVRRR.git
 cd SRVRRR
-npm install
+npm ci
 npm run dev
 ```
 
 Open http://localhost:3000. Click a station to load its latest measurements.
 
-No API keys or environment variables are needed to run it. (NatureServe's access terms are unconfirmed; see Known limitations.)
+No API keys or environment variables are needed for local development. Optional server-only `USGS_API_URL`, `INATURALIST_API_URL`, and `NATURESERVE_API_URL` overrides are used by the browser test fixtures. On Vercel, snapshots use Runtime Cache automatically; local development uses memory.
 
 ## Useful commands
 
 - `npm run dev` starts the development server
 - `npm run build` makes a production build (the same step Vercel runs)
 - `npm test` runs the Jest unit tests (no live services are called)
-- `npx tsc --noEmit` checks the TypeScript for errors
+- `npx tsc --noEmit` checks the TypeScript for errors (run the build once to generate Next.js route types)
+- `npm run lint` runs ESLint
+- `npm run build && npm run test:e2e` runs desktop and mobile browser regression tests using installed Google Chrome and local provider fixtures
 
 ## How it works
 
 1. The page (`src/app`) reads the station and search text from the address.
 2. `StationService` finds stations in `src/lib/data/stations.json`.
-3. `WaterQualityService` asks the USGS Water Data API for the station's latest readings
-   through `ApiClient`, keeps the newest reading per parameter, and attaches the
-   plain-language text from `src/lib/data/explanations.json`.
-4. `SpeciesService` asks iNaturalist for animals and plants seen within 5 km of the station, then looks up
-   each species' conservation rank in NatureServe. The wildlife panel has its own loading and
-   error state, so a wildlife outage never hides the water cards.
-5. If a provider is slow or down, `FallbackService` shows the last saved copy of that station's
-   data with its original dates and an "may be out of date" notice. If nothing was saved yet, it
-   shows a readable message instead of an error. Failures are logged as one line (module,
-   provider, fault type, and whether saved data was shown), never with credentials.
+3. `WaterQualityService` fetches the newest USGS reading per parameter, retaining its sensor series. Readings older than 24 hours say **Last recorded**; missing values have a separate unavailable state.
+4. History loads in its own streaming boundary. Temperature and turbidity show daily means for the last seven complete Pacific calendar days, from the same sensors as the cards. Missing days remain gaps; every chart has an accessible daily table.
+5. `SpeciesService` fetches animals and plants in parallel within 5 km for the past 30 Pacific calendar days, including today, using research-grade iNaturalist observations. Each successful group is usable independently. The panel shows its observation date range and retrieval time.
+6. Sightings stream before conservation ranks. A shared exact-scientific-name NatureServe batch fills the badges afterward. Missing records, pending lookups, failed lookups, and saved ranks have distinct states.
+7. Map markers and list links share navigation URLs and preserve the search query. Selection feedback is immediate, the map keeps its zoom, and each data section resets its streaming boundary when the station changes.
+8. The keyboard-accessible Metric / US customary control defaults to metric and remembers the browser preference. It converts temperature cards and charts, and the wildlife radius, without another request. FNU, mg/L, and pH retain their reported units.
+9. `FallbackService` reuses validated successful results through Vercel Runtime Cache with a memory fallback. Fresh lifetimes are two minutes for latest readings, one hour for trends, 30 minutes for each sightings group, and 24 hours for rank name sets. Fresh hits must match the requested date window. Concurrent identical requests share one load per server instance. Successful snapshots remain available for provider failures for at most seven days, retaining their original dates and a saved-data notice. Each external provider request aborts after five seconds; cache operations have a shorter timeout.
 
 ## Project layout
 
@@ -53,35 +52,25 @@ No API keys or environment variables are needed to run it. (NatureServe's access
 - `src/lib/usgsParser.ts` and `parameters.ts` turn USGS readings into measurements
 - `src/lib/wildlifeParser.ts` turns iNaturalist and NatureServe responses into species and status
 - `src/lib/services` station, water-quality, and fallback services
-- `src/lib/repositories` station and explanation lookups, and the saved-response cache
+- `src/lib/repositories` station and explanation lookups, and the Runtime Cache / memory snapshot store
+- `src/lib/dateWindow.ts`, `trendParser.ts`, and `units.ts` Pacific calendar windows, daily means, and display conversion
+- `e2e` browser regression scenarios and deterministic external provider fixtures
 - `src/lib/data` stations and explanation text (`stationData.test.ts` checks the station list)
 
 ## Tests
 
-`npm test` runs Jest tests (no live API is ever called):
+`npm test` runs service, parser, cache, and UI tests without calling live providers. Coverage includes stale and missing readings, sensor matching, Pacific midnight and daylight-saving transitions, gaps, unit persistence (including blocked storage), partial wildlife failures, exact-name rank batching, independent data loading, fresh-cache reuse, remote serialization, cache outages, and seven-day fallback expiry.
 
-- Unit: `ApiClient` (success, HTTP error, bad JSON, wrong shape, network error, timeout),
-  `StationService`, `WaterQualityService`, `SpeciesService`, `FallbackService` (with and without
-  saved data, failing cache), `ResponseCache`, the USGS and wildlife parsers, `pickLatest`,
-  `ExplanationStore`
-- UI components: states of the measurement cards, wildlife panel and fallback notice
-  (available, missing, empty, notice)
-- Integration (`src/lib/integration.test.ts`): station handoff to water and wildlife, water and
-  wildlife failing independently, a hung wildlife request not delaying water, faults reaching
-  `FallbackService`, and station changes not mixing data
+`npm run build && npm run test:e2e` runs Playwright against a local production build and controlled provider fixtures at desktop (1440 × 1000) and mobile (390 × 844) sizes. Google Chrome must be installed. The suite verifies all four direct station links, keyboard selection, query preservation through map and list navigation, map identity and zoom, temperature/chart/radius unit switching, persistence across reloads, rapid station changes, and visible readings/sightings while rank and history calls exceed the five-second timeout. It checks the three-second data-display target and one-second warm selection target against these local fixtures. It does not establish Vercel or live-provider timing guarantees.
+
+For deployment performance verification, measure the time to visible measurements and sightings separately from history and ranks, on both cold and warm Vercel requests. No production deployment is required for local verification.
 
 ## Known limitations (beta)
 
-- Four stations are configured (San Mateo Bridge, Pier 17, Alcatraz Island, Dumbarton Bridge). Not every station reports every measurement; USGS lists temperature, conductance and turbidity for the added ones, so dissolved oxygen and pH show "Not available" there too.
-- Dissolved oxygen and pH show "Not available" at stations with no current reading.
-- Where a station has two sensors for one parameter, the app shows one of them.
-- Wildlife shows community sightings of animals (up to 10) and plants (up to 4) within 5 km, with the time they were retrieved. It is not a complete species list, and favors commonly
-  reported species. A species with no NatureServe record shows "No conservation status on record",
-  which does not mean it is not at risk. Species are matched to NatureServe by scientific name, so
-  a renamed species can show no status.
-- The iNaturalist and NatureServe response shapes were checked against live responses on
-  Nov 26, 2026. Neither needed an API key.
-- Saved data for the fallback is kept in server memory, so it is lost when the server restarts and
-  only exists after a station has loaded once. A database-backed cache is future work.
+- Four stations are configured (San Mateo Bridge, Pier 17, Alcatraz Island, Dumbarton Bridge). Not every station reports every measurement. Missing measurements show "Not available"; historical readings retain their values and say "Last recorded".
+- Where a station has two sensors for one parameter, the app selects the newest reading (with a stable series-ID tie break). Its trend uses that exact series. If the latest response has no series ID, the app leaves the trend unavailable rather than combining sensors.
+- Wildlife shows up to 10 animals and four plants for the displayed observation date range. It is not a complete species list and favors commonly reported species. A missing NatureServe record does not mean a species is not at risk. Exact primary scientific names are matched, so synonyms or renamed species may show no status.
+- The USGS, iNaturalist, and NatureServe integrations were checked locally against live responses on Nov 29, 2026. Those requests needed no API key. NatureServe batches use its 100-record page limit.
+- Local memory snapshots are lost when the process restarts. On Vercel, Runtime Cache snapshots can survive server restarts and deployments; Runtime Cache remains a best-effort cache, so a provider outage before any successful snapshot may show unavailable data.
 - The page is light-only (no dark theme). Fonts (Bricolage Grotesque and Atkinson Hyperlegible) load from Google Fonts at build time.
-- The map uses OpenStreetMap tiles and needs an internet connection. It is a click-only extra, so keyboard and screen-reader users choose stations from the list.
+- The map uses OpenStreetMap tiles and needs an internet connection. Keyboard and screen-reader users can choose stations from the accompanying list.

@@ -6,6 +6,9 @@ import { FallbackNotice } from "./FallbackNotice";
 import { MeasurementCards } from "./MeasurementCards";
 import { WildlifePanel } from "./WildlifePanel";
 import { Measurement, SpeciesObservation } from "../lib/types";
+import { TrendCharts } from "./TrendCharts";
+import { trendWindow } from "../lib/dateWindow";
+import { dailyAverages } from "../lib/trendParser";
 
 const temp: Measurement = {
   stationId: "S1",
@@ -29,6 +32,17 @@ const heron: SpeciesObservation = {
 };
 
 describe("MeasurementCards", () => {
+  it("labels older readings separately from unavailable values and preserves the source and date", () => {
+    const html = renderToStaticMarkup(<MeasurementCards stationName="Bay" measurements={[temp]} now={retrieved} />);
+    expect(html).toContain("Last recorded");
+    expect(html).toContain("18.1");
+    expect(html).toContain("Nov 1, 2026");
+    expect(html).toContain("text-3xl");
+    expect(html.split("Not available").length - 1).toBe(3);
+    const fresh = renderToStaticMarkup(<MeasurementCards stationName="Bay" measurements={[temp]} now={temp.collectedAt} />);
+    expect(fresh).not.toContain("Last recorded");
+    expect(fresh).toContain("Measured");
+  });
   it("shows the value, unit, time and source link for an available reading", () => {
     const html = renderToStaticMarkup(<MeasurementCards stationName="Test Station" measurements={[temp]} />);
     expect(html).toContain("18.1");
@@ -50,6 +64,11 @@ describe("MeasurementCards", () => {
 });
 
 describe("WildlifePanel", () => {
+  it("shows failed lookups distinctly from missing conservation records", () => {
+    const html = renderToStaticMarkup(<WildlifePanel stationName="Bay" species={[{ ...heron, status: null, statusUnavailable: true }]} notice={null} retrievedAt={retrieved} />);
+    expect(html).toContain("The lookup failed");
+    expect(html).not.toContain("No conservation status on record");
+  });
   it("shows names, type and conservation status", () => {
     const html = renderToStaticMarkup(<WildlifePanel stationName="Test Station" species={[heron]} notice={null} retrievedAt={retrieved} />);
     expect(html).toContain("Great Blue Heron");
@@ -114,6 +133,16 @@ describe("WildlifePanel", () => {
     expect(html).toContain("Conservation status data is currently unavailable.");
     expect(html).toContain("Great Blue Heron");
   });
+});
+
+it("provides a seven-day accessible table and an insufficient-data message for sparse trends", () => {
+  const window = trendWindow(retrieved);
+  const series = dailyAverages({ ...temp, seriesId: "s1" }, [], window);
+  const html = renderToStaticMarkup(<TrendCharts stationName="Bay" trends={{ window, series: [series] }} />);
+  expect(html).toContain("Insufficient data");
+  expect(html).toContain("<table");
+  expect(html).toContain('scope="row"');
+  expect(html.split("Not available").length - 1).toBe(7);
 });
 
 describe("FallbackNotice", () => {

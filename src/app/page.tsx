@@ -1,100 +1,88 @@
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { speciesService, stationService, waterQualityService } from "../lib/appServices";
+import type { DataResult, Measurement, MonitoringStation } from "../lib/types";
 import { FallbackNotice } from "./FallbackNotice";
 import { MeasurementCards } from "./MeasurementCards";
-import { StationList } from "./StationList";
-import { StationMap } from "./StationMap";
+import { StationNavigation } from "./StationNavigation";
+import { TrendCharts } from "./TrendCharts";
+import { UnitControl } from "./UnitControl";
 import { WildlifePanel } from "./WildlifePanel";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 
-// An address like ?q=a&q=b gives a list. We keep the first value, and keep it short.
 function first(value: string | string[] | undefined): string {
-  const text = Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
-  return text.slice(0, 100);
+  return (Array.isArray(value) ? (value[0] ?? "") : (value ?? "")).slice(0, 100);
 }
 
 async function Stations({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
   const query = first(params.q);
-  const selected = first(params.station);
-  const stations = await stationService.search(query);
-  const selectedId = selected === "" ? null : selected;
+  return <StationNavigation stations={await stationService.search(query)} query={query} selectedId={first(params.station) || null} />;
+}
+
+type LatestResult = Promise<DataResult<Measurement[]>>;
+
+async function Readings({ station, latest }: { station: MonitoringStation; latest: LatestResult }) {
+  const result = await latest;
+  if (result.unavailable) return <FallbackNotice message={result.message ?? "Water quality data is currently unavailable."} />;
   return (
-    <StationList
-      stations={stations}
-      query={query}
-      selectedId={selectedId}
-      map={<StationMap stations={stations} selectedId={selectedId} />}
-    />
+    <div>
+      {result.message && <FallbackNotice message={result.message} />}
+      <MeasurementCards stationName={station.name} measurements={result.data} now={new Date()} />
+    </div>
   );
 }
 
-async function Readings({ searchParams }: { searchParams: SearchParams }) {
-  const params = await searchParams;
-  const stationId = first(params.station);
-
-  if (stationId === "") {
-    return (
-      <div className="rounded-3xl border border-dashed border-tide/40 bg-white/60 p-8 text-bay">
-        <p className="font-display text-xl font-semibold">Pick a station to begin</p>
-        <p className="mt-1 max-w-prose">
-          Choose a marker on the map or a name from the list to see how the water is doing and
-          who has been spotted nearby.
-        </p>
-      </div>
-    );
-  }
-
-  const station = await stationService.getById(stationId);
-  if (station === null) {
-    return (
-      <p className="rounded-2xl bg-white p-5 ring-1 ring-tide/15">
-        We couldn&rsquo;t find that station. Please choose one from the list.
-      </p>
-    );
-  }
-
-  const result = await waterQualityService.getMeasurements(station.stationId);
-
-  // Nothing to show: just the message
-  if (result.isFallback && result.data.length === 0) {
-    return <FallbackNotice message={result.message ?? "Water quality data is currently unavailable."} />;
-  }
-
-  // Saved data keeps its original dates; the notice says it may be out of date
-  return (
-    <>
-      {result.isFallback && result.message && <FallbackNotice message={result.message} />}
-      <MeasurementCards stationName={station.name} measurements={result.data} />
-    </>
-  );
+async function History({ station, latest }: { station: MonitoringStation; latest: LatestResult }) {
+  const readings = await latest;
+  if (readings.unavailable) return <FallbackNotice message="Trends are unavailable because the station’s sensor information could not load." />;
+  const result = await waterQualityService.getTrends(station.stationId, readings.data);
+  return <div>
+    {result.message && <FallbackNotice message={`Trend history: ${result.message}`} />}
+    {!result.unavailable && <TrendCharts stationName={station.name} trends={result.data} />}
+  </div>;
 }
 
-// Wildlife has its own Suspense boundary and its own failure message, so a
-// wildlife outage never hides the water cards (TC-006).
-async function Wildlife({ searchParams }: { searchParams: SearchParams }) {
+async function Wildlife({ station }: { station: MonitoringStation }) {
+  const result = await speciesService.getSightings(station);
+  if (result.unavailable) return <FallbackNotice message={result.message ?? "Wildlife data is currently unavailable."} />;
+  const ranks = speciesService.getRanks(result.data.species);
+  return <WildlifePanel stationName={station.name} species={result.data.species} notice={result.message}
+    retrievedAt={result.retrievedAt} window={result.data.window} groupWindows={result.data.groupWindows} ranks={ranks} />;
+}
+
+function Loading({ label }: { label: string }) {
+  return <p role="status" className="text-ink/70">Loading {label}&hellip;</p>;
+}
+
+async function DataSections({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
   const stationId = first(params.station);
-  if (stationId === "") return null;
-
-  const station = await stationService.getById(stationId);
-  if (station === null) return null;
-
-  const result = await speciesService.getSpecies(station);
-
-  if (result.isFallback && result.data.length === 0) {
-    return <FallbackNotice message={result.message ?? "Wildlife data is currently unavailable."} />;
-  }
-
-  return (
-    <WildlifePanel
-      stationName={station.name}
-      species={result.data}
-      notice={result.message}
-      retrievedAt={result.retrievedAt}
-    />
+  if (!stationId) return (
+    <div className="rounded-3xl border border-dashed border-tide/40 bg-white/60 p-8 text-bay">
+      <p className="font-display text-xl font-semibold">Pick a station to begin</p>
+      <p className="mt-1 max-w-prose">Choose a marker on the map or a name from the list to see how the water is doing and who has been spotted nearby.</p>
+    </div>
   );
+  const station = await stationService.getById(stationId);
+  if (!station) return <p role="status" className="rounded-2xl bg-white p-5 ring-1 ring-tide/15">We couldn&rsquo;t find that station. Please choose one from the list.</p>;
+  // Freshness and Pacific date windows must be evaluated at request time,
+  // including when every resource is a warm in-memory hit.
+  await connection();
+  const latest = waterQualityService.getMeasurements(station.stationId);
+  // A change of station resets each boundary, while the map keeps its identity.
+  return <>
+    <Suspense key={`${stationId}:readings`} fallback={<Loading label={`measurements for ${station.name}`} />}>
+      <Readings station={station} latest={latest} />
+    </Suspense>
+    <Suspense key={`${stationId}:trends`} fallback={<Loading label={`trends for ${station.name}`} />}>
+      <History station={station} latest={latest} />
+    </Suspense>
+    <Suspense key={`${stationId}:wildlife`} fallback={<Loading label={`wildlife near ${station.name}`} />}>
+      <Wildlife station={station} />
+    </Suspense>
+  </>;
 }
 
 export default function Home({ searchParams }: { searchParams: SearchParams }) {
@@ -108,12 +96,13 @@ export default function Home({ searchParams }: { searchParams: SearchParams }) {
       </a>
 
       <header className="hero relative overflow-hidden">
-        <div className="mx-auto flex max-w-6xl items-center gap-2 px-6 pt-6 text-bay">
-          <svg viewBox="0 0 32 20" className="h-5 w-8" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 pt-6 text-bay">
+          <div className="flex items-center gap-2"><svg viewBox="0 0 32 20" className="h-5 w-8" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
             <path d="M2 7c3-4 6-4 9 0s6 4 9 0 6-4 10 0" />
             <path d="M2 15c3-4 6-4 9 0s6 4 9 0 6-4 10 0" />
           </svg>
-          <span className="font-display text-lg font-semibold">SF Bay Water Quality Explorer</span>
+          <span className="font-display text-lg font-semibold">SF Bay Water Quality Explorer</span></div>
+          <UnitControl />
         </div>
 
         <div className="mx-auto max-w-6xl px-6 pb-24 pt-10 sm:pt-14">
@@ -149,12 +138,8 @@ export default function Home({ searchParams }: { searchParams: SearchParams }) {
         </aside>
 
         <div className="min-w-0 space-y-10">
-          <Suspense fallback={<p className="text-ink/70">Loading measurements&hellip;</p>}>
-            <Readings searchParams={searchParams} />
-          </Suspense>
-
-          <Suspense fallback={<p className="text-ink/70">Loading wildlife&hellip;</p>}>
-            <Wildlife searchParams={searchParams} />
+          <Suspense fallback={<Loading label="station data" />}>
+            <DataSections searchParams={searchParams} />
           </Suspense>
         </div>
       </main>
