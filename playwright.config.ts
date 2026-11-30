@@ -1,0 +1,28 @@
+import { defineConfig } from "@playwright/test";
+
+export default defineConfig({
+  testDir: "./e2e",
+  fullyParallel: false,
+  workers: 1,
+  timeout: 30_000,
+  use: {
+    baseURL: "http://127.0.0.1:3100",
+    channel: "chrome",
+    trace: "retain-on-failure",
+  },
+  projects: [
+    { name: "desktop", use: { viewport: { width: 1440, height: 1000 } } },
+    { name: "mobile", use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },
+  ],
+  webServer: [
+    { command: "node e2e/providers.mjs", port: 3999 },
+    {
+      command: "npm run start -- --hostname 127.0.0.1 --port 3100", port: 3100,
+      env: {
+        USGS_API_URL: "http://127.0.0.1:3999/usgs",
+        INATURALIST_API_URL: "http://127.0.0.1:3999/inat",
+        NATURESERVE_API_URL: "http://127.0.0.1:3999/ranks",
+      },
+    },
+  ],
+});

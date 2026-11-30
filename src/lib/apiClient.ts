@@ -76,6 +76,7 @@ export class ApiClient {
         method: init.method,
         body: init.body,
         signal: controller.signal,
+        cache: "no-store",
         headers: { Accept: "application/json", ...this.headers, ...init.headers },
       });
 

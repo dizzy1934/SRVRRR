@@ -2,6 +2,7 @@ import { SpeciesService } from "./speciesService";
 import { FallbackService } from "./fallbackService";
 import { clientReturning, fakeResponse } from "../testing/helpers";
 import { MonitoringStation } from "../types";
+import { FRESH_MS } from "./fallbackService";
 
 const station: MonitoringStation = {
   stationId: "USGS-1",
@@ -40,9 +41,9 @@ describe("SpeciesService", () => {
     const service = makeService(
       async () => fakeResponse(inatBody),
       async (_u, init) => {
-        const name = JSON.parse(String(init?.body)).textCriteria[0].searchToken;
+        const names = JSON.parse(String(init?.body)).textCriteria.map((item: { searchToken: string }) => item.searchToken);
         return fakeResponse({
-          results: name === "Rallus obsoletus" ? [{ scientificName: name, roundedGRank: "G1" }] : [],
+          results: names.includes("rallus obsoletus") ? [{ scientificName: "Rallus obsoletus", roundedGRank: "G1" }] : [],
         });
       },
     );
@@ -111,7 +112,9 @@ describe("SpeciesService", () => {
     );
     await service.getSpecies(station);
     fail = true;
+    const clock = jest.spyOn(Date, "now").mockReturnValue(Date.now() + FRESH_MS.sightings + 1);
     const result = await service.getSpecies(station);
+    clock.mockRestore();
     expect(result.isFallback).toBe(true);
     expect(result.data).toHaveLength(2);
     expect(result.message).toContain("may be out of date");
@@ -172,15 +175,17 @@ describe("SpeciesService", () => {
       spy.mockRestore();
     });
 
-    it("falls back when the animals request fails, even if plants load", async () => {
+    it("keeps plants and reports the animals failure", async () => {
       const spy = jest.spyOn(console, "error").mockImplementation(() => {});
       const service = makeService(
         async (u) => (u.includes("iconic_taxa=Plantae") ? fakeResponse(plantBody) : fakeResponse({}, 500)),
         async () => fakeResponse({ results: [] }),
       );
       const result = await service.getSpecies(station);
-      expect(result.isFallback).toBe(true);
-      expect(result.data).toEqual([]);
+      expect(result.isFallback).toBe(false);
+      expect(result.data).toHaveLength(1);
+      expect(result.data[0].organismType).toBe("Plant");
+      expect(result.message).toContain("Animal sightings are currently unavailable");
       spy.mockRestore();
     });
 
@@ -193,7 +198,7 @@ describe("SpeciesService", () => {
       expect(result.data).toHaveLength(2);
     });
 
-    it("does not save a partial result, so a later failure never shows incomplete saved data", async () => {
+    it("keeps each successful group snapshot when another group fails", async () => {
       const spy = jest.spyOn(console, "error").mockImplementation(() => {});
       let phase = 0; // 0: plants fail, 1: everything fails
       const service = makeService(
@@ -205,8 +210,12 @@ describe("SpeciesService", () => {
       );
       await service.getSpecies(station);
       phase = 1;
+      const clock = jest.spyOn(Date, "now").mockReturnValue(Date.now() + FRESH_MS.sightings + 1);
       const result = await service.getSpecies(station);
-      expect(result.data).toEqual([]); // nothing saved, so a plain unavailable message
+      clock.mockRestore();
+      expect(result.data).toHaveLength(2);
+      expect(result.message).toContain("Showing saved data");
+      expect(result.message).toContain("Plant sightings are currently unavailable");
       spy.mockRestore();
     });
   });

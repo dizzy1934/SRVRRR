@@ -99,7 +99,9 @@ describe("WaterQualityService", () => {
 
     await service.getMeasurements("USGS-1"); // succeeds and is saved
     fail = true;
+    const clock = jest.spyOn(Date, "now").mockReturnValue(Date.now() + 120_001);
     const result = await service.getMeasurements("USGS-1");
+    clock.mockRestore();
 
     expect(result.isFallback).toBe(true);
     expect(result.data).toHaveLength(1);

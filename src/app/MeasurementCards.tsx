@@ -1,10 +1,15 @@
+"use client";
+
 import { formatPacific } from "../lib/formatTime";
 import { PARAMETERS } from "../lib/parameters";
 import { Measurement } from "../lib/types";
+import { displayMeasurement, isOlderReading } from "../lib/units";
+import { useUnitSystem } from "./UnitControl";
 
 interface MeasurementCardsProps {
   stationName: string;
   measurements: Measurement[];
+  now?: Date;
 }
 
 // A small drawing for each measurement, so a card can be recognized at a glance.
@@ -52,7 +57,8 @@ function ParameterIcon({ code }: { code: string }) {
   }
 }
 
-export function MeasurementCards({ stationName, measurements }: MeasurementCardsProps) {
+export function MeasurementCards({ stationName, measurements, now = new Date() }: MeasurementCardsProps) {
+  const units = useUnitSystem();
   return (
     <section aria-labelledby="readings-heading">
       <h2 id="readings-heading" className="font-display text-2xl font-bold text-bay">
@@ -62,11 +68,13 @@ export function MeasurementCards({ stationName, measurements }: MeasurementCards
       <ul className="mt-4 grid gap-4 sm:grid-cols-2">
         {PARAMETERS.map((parameter) => {
           const measurement = measurements.find((m) => m.parameterCode === parameter.code);
+          const older = measurement ? isOlderReading(measurement.collectedAt, now) : false;
+          const display = measurement ? displayMeasurement(measurement.value, measurement.unit, units) : null;
           return (
             <li
               key={parameter.code}
               className={`rounded-2xl p-5 ${
-                measurement
+                older ? "bg-fog ring-1 ring-tide/20" : measurement
                   ? "bg-white ring-1 ring-tide/15"
                   : "border border-dashed border-tide/30 bg-white/50"
               }`}
@@ -85,13 +93,14 @@ export function MeasurementCards({ stationName, measurements }: MeasurementCards
               {measurement ? (
                 <>
                   <p className="mt-3">
-                    <span className="font-display text-4xl font-bold text-bay">
-                      {measurement.value}
+                    <span className={`font-display font-bold ${older ? "text-3xl text-ink/75" : "text-4xl text-bay"}`}>
+                      {display!.value}
                     </span>{" "}
-                    <span className="text-lg text-ink/75">{measurement.unit}</span>
+                    <span className="text-lg text-ink/75">{display!.unit}</span>
                   </p>
                   <p className="mt-1 text-sm text-ink/75">
-                    Measured {formatPacific(measurement.collectedAt)}
+                    {older ? <strong>Last recorded</strong> : "Measured"}{" "}
+                    <time dateTime={measurement.collectedAt.toISOString()}>{formatPacific(measurement.collectedAt)}</time>
                   </p>
                   {measurement.explanation && (
                     <div className="mt-3 space-y-1 text-[0.95rem] leading-relaxed">

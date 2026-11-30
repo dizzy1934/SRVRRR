@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { MonitoringStation } from "../lib/types";
+import { stationUrl } from "../lib/stationUrl";
 
 interface StationListProps {
   stations: MonitoringStation[];
@@ -8,9 +9,10 @@ interface StationListProps {
   selectedId: string | null;
   // The map sits between the search box and the list.
   map?: ReactNode;
+  onSelect?: (stationId: string) => void;
 }
 
-export function StationList({ stations, query, selectedId, map }: StationListProps) {
+export function StationList({ stations, query, selectedId, map, onSelect }: StationListProps) {
   return (
     <section
       aria-labelledby="stations-heading"
@@ -52,7 +54,10 @@ export function StationList({ stations, query, selectedId, map }: StationListPro
             return (
               <li key={station.stationId}>
                 <Link
-                  href={`/?station=${encodeURIComponent(station.stationId)}&q=${encodeURIComponent(query)}`}
+                  href={stationUrl(station.stationId, query)}
+                  scroll={false}
+                  prefetch={false}
+                  onNavigate={onSelect ? (event) => { event.preventDefault(); onSelect(station.stationId); } : undefined}
                   aria-current={isSelected ? "true" : undefined}
                   className={`flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 ${
                     isSelected
