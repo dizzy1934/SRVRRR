@@ -47,7 +47,7 @@ No API keys or environment variables are needed to run it. (NatureServe's access
 
 ## Project layout
 
-- `src/app` page and display components (`StationMap.tsx` is the Leaflet map)
+- `src/app` page and display components (`StationMap.tsx` is the Leaflet map; colors and fonts are set in `globals.css` and `layout.tsx`)
 - `src/lib/types.ts` shared types
 - `src/lib/apiClient.ts` outbound requests with a 5-second timeout and typed errors
 - `src/lib/usgsParser.ts` and `parameters.ts` turn USGS readings into measurements
@@ -83,4 +83,5 @@ No API keys or environment variables are needed to run it. (NatureServe's access
   Nov 26, 2026. Neither needed an API key.
 - Saved data for the fallback is kept in server memory, so it is lost when the server restarts and
   only exists after a station has loaded once. A database-backed cache is future work.
+- The page is light-only (no dark theme). Fonts (Bricolage Grotesque and Atkinson Hyperlegible) load from Google Fonts at build time.
 - The map uses OpenStreetMap tiles and needs an internet connection. It is a click-only extra, so keyboard and screen-reader users choose stations from the list.

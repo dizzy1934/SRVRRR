@@ -31,7 +31,8 @@ const heron: SpeciesObservation = {
 describe("MeasurementCards", () => {
   it("shows the value, unit, time and source link for an available reading", () => {
     const html = renderToStaticMarkup(<MeasurementCards stationName="Test Station" measurements={[temp]} />);
-    expect(html).toContain("18.1 °C");
+    expect(html).toContain("18.1");
+    expect(html).toContain("°C");
     expect(html).toContain("Nov 1, 2026"); // Pacific time of the original timestamp
     expect(html).toContain("waterdata.usgs.gov");
   });
@@ -53,7 +54,8 @@ describe("WildlifePanel", () => {
     const html = renderToStaticMarkup(<WildlifePanel stationName="Test Station" species={[heron]} notice={null} retrievedAt={retrieved} />);
     expect(html).toContain("Great Blue Heron");
     expect(html).toContain("Ardea herodias");
-    expect(html).toContain("Secure (G5, NatureServe)");
+    expect(html).toContain("Secure (G5)");
+    expect(html).toContain("NatureServe");
   });
 
   it("shows when the sightings were retrieved and that plants are included", () => {
@@ -68,6 +70,35 @@ describe("WildlifePanel", () => {
     expect(html).toContain("Ardea herodias");
     expect(html).toContain("No conservation status on record");
     expect(html).not.toContain("<img");
+  });
+
+  it("groups animals and plants under their own headings", () => {
+    const plant: SpeciesObservation = {
+      ...heron,
+      taxonId: 3,
+      commonName: "Pickleweed",
+      scientificName: "Salicornia pacifica",
+      organismType: "Plant",
+    };
+    const html = renderToStaticMarkup(
+      <WildlifePanel stationName="Test Station" species={[heron, plant]} notice={null} retrievedAt={retrieved} />,
+    );
+    expect(html).toContain(">Animals<");
+    expect(html).toContain(">Plants<");
+    expect(html.indexOf("Great Blue Heron") < html.indexOf("Pickleweed")).toBe(true);
+  });
+
+  it("shows words with the status colour, never colour alone", () => {
+    const html = renderToStaticMarkup(
+      <WildlifePanel
+        stationName="Test Station"
+        species={[{ ...heron, status: { taxonId: 2, statusCode: "G2", statusLabel: "Imperiled", source: "NatureServe" } }]}
+        notice={null}
+        retrievedAt={retrieved}
+      />,
+    );
+    expect(html).toContain("Imperiled (G2)");
+    expect(html).toContain("Conservation status:");
   });
 
   it("shows an empty message when there are no sightings", () => {

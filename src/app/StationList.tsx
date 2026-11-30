@@ -1,16 +1,22 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { MonitoringStation } from "../lib/types";
 
 interface StationListProps {
   stations: MonitoringStation[];
   query: string;
   selectedId: string | null;
+  // The map sits between the search box and the list.
+  map?: ReactNode;
 }
 
-export function StationList({ stations, query, selectedId }: StationListProps) {
+export function StationList({ stations, query, selectedId, map }: StationListProps) {
   return (
-    <section aria-labelledby="stations-heading" className="mt-8">
-      <h2 id="stations-heading" className="text-xl font-semibold">
+    <section
+      aria-labelledby="stations-heading"
+      className="rounded-3xl bg-white p-5 ring-1 ring-tide/15"
+    >
+      <h2 id="stations-heading" className="font-display text-xl font-semibold text-bay">
         Monitoring stations
       </h2>
 
@@ -24,36 +30,46 @@ export function StationList({ stations, query, selectedId }: StationListProps) {
           type="search"
           defaultValue={query}
           placeholder="Search stations"
-          className="flex-1 rounded border border-zinc-300 px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900"
+          className="min-w-0 flex-1 rounded-xl border border-tide/30 bg-fog px-3 py-2 placeholder:text-ink/60"
         />
         {selectedId && <input type="hidden" name="station" value={selectedId} />}
         <button
           type="submit"
-          className="rounded bg-zinc-900 px-4 py-2 text-white dark:bg-zinc-100 dark:text-zinc-900"
+          className="rounded-xl bg-bay px-4 py-2 font-bold text-white hover:bg-tide"
         >
           Search
         </button>
       </form>
 
+      {map}
+
       {stations.length === 0 ? (
         <p className="mt-4">No stations match &ldquo;{query}&rdquo;.</p>
       ) : (
         <ul className="mt-4 space-y-2">
-          {stations.map((station) => (
-            <li key={station.stationId}>
-              <Link
-                href={`/?station=${encodeURIComponent(station.stationId)}&q=${encodeURIComponent(query)}`}
-                aria-current={station.stationId === selectedId ? "true" : undefined}
-                                className={`block rounded border px-3 py-2 hover:bg-zinc-100 dark:hover:bg-zinc-800 ${
-                  station.stationId === selectedId
-                    ? "border-zinc-900 bg-zinc-100 font-semibold dark:border-zinc-100 dark:bg-zinc-800"
-                    : "border-zinc-300 dark:border-zinc-700"
-                }`}
-              >
-                {station.name}
-              </Link>
-            </li>
-          ))}
+          {stations.map((station) => {
+            const isSelected = station.stationId === selectedId;
+            return (
+              <li key={station.stationId}>
+                <Link
+                  href={`/?station=${encodeURIComponent(station.stationId)}&q=${encodeURIComponent(query)}`}
+                  aria-current={isSelected ? "true" : undefined}
+                  className={`flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 ${
+                    isSelected
+                      ? "border-bridge bg-bridge/10 font-bold text-bay"
+                      : "border-tide/20 hover:border-tide/50 hover:bg-mist"
+                  }`}
+                >
+                  <span>{station.name}</span>
+                  {isSelected && (
+                    <span className="shrink-0 rounded-full bg-bridge px-2 py-0.5 text-xs font-bold text-white">
+                      Viewing
+                    </span>
+                  )}
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>

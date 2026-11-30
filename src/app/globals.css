@@ -1,26 +1,41 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
+/* The look: the Bay in fog. Soft fog and mist surfaces, deep bay teal for text,
+   marsh green for wildlife, and one sharp accent (Golden Gate orange-red) used only
+   for the station being viewed. */
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-fog: #f2f7f8;
+  --color-mist: #e1edf0;
+  --color-bay: #0e4a5a;
+  --color-ink: #14323b;
+  --color-tide: #1f7a8c;
+  --color-marsh: #3f7d4e;
+  --color-bridge: #b93a1d;
+
+  --font-display: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
+  --font-body: var(--font-atkinson), ui-sans-serif, system-ui, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+:root {
+  color-scheme: light;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-fog);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  font-size: 1.0625rem;
+  line-height: 1.6;
+}
+
+/* Visible keyboard focus everywhere (PRD accessibility). */
+:focus-visible {
+  outline: 3px solid var(--color-tide);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Hero: mist fading into fog, with a wave horizon drawn in the page. */
+.hero {
+  background: linear-gradient(180deg, #d6e8ed 0%, var(--color-fog) 100%);
 }

@@ -7,10 +7,55 @@ interface MeasurementCardsProps {
   measurements: Measurement[];
 }
 
+// A small drawing for each measurement, so a card can be recognized at a glance.
+function ParameterIcon({ code }: { code: string }) {
+  const common = {
+    viewBox: "0 0 24 24",
+    className: "h-6 w-6",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.8,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    "aria-hidden": true,
+  };
+  switch (code) {
+    case "00010": // thermometer
+      return (
+        <svg {...common}>
+          <path d="M14 14.8V5a2 2 0 1 0-4 0v9.8a4 4 0 1 0 4 0Z" />
+          <path d="M12 9v7" />
+        </svg>
+      );
+    case "63680": // haze
+      return (
+        <svg {...common}>
+          <path d="M7 15a4 4 0 0 1 .6-7.95A5 5 0 0 1 17.3 9 3.5 3.5 0 0 1 17 16" />
+          <path d="M5 19h14M8 22h8" />
+        </svg>
+      );
+    case "00300": // bubbles
+      return (
+        <svg {...common}>
+          <circle cx="9" cy="15" r="4" />
+          <circle cx="16.5" cy="8" r="2.5" />
+          <circle cx="17" cy="17" r="1.5" />
+        </svg>
+      );
+    default: // pH flask
+      return (
+        <svg {...common}>
+          <path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3" />
+          <path d="M7.5 15h9" />
+        </svg>
+      );
+  }
+}
+
 export function MeasurementCards({ stationName, measurements }: MeasurementCardsProps) {
   return (
-    <section aria-labelledby="readings-heading" className="mt-8">
-      <h2 id="readings-heading" className="text-xl font-semibold">
+    <section aria-labelledby="readings-heading">
+      <h2 id="readings-heading" className="font-display text-2xl font-bold text-bay">
         Latest measurements: {stationName}
       </h2>
 
@@ -20,36 +65,53 @@ export function MeasurementCards({ stationName, measurements }: MeasurementCards
           return (
             <li
               key={parameter.code}
-              className="rounded border border-zinc-300 p-4 dark:border-zinc-700"
+              className={`rounded-2xl p-5 ${
+                measurement
+                  ? "bg-white ring-1 ring-tide/15"
+                  : "border border-dashed border-tide/30 bg-white/50"
+              }`}
             >
-              <h3 className="font-semibold">{parameter.name}</h3>
+              <div className="flex items-center gap-3">
+                <span
+                  className={`flex h-10 w-10 items-center justify-center rounded-full ${
+                    measurement ? "bg-mist text-tide" : "bg-fog text-ink/50"
+                  }`}
+                >
+                  <ParameterIcon code={parameter.code} />
+                </span>
+                <h3 className="font-display text-lg font-semibold text-bay">{parameter.name}</h3>
+              </div>
+
               {measurement ? (
                 <>
-                  <p className="mt-1 text-2xl">
-                    {measurement.value} {measurement.unit}
+                  <p className="mt-3">
+                    <span className="font-display text-4xl font-bold text-bay">
+                      {measurement.value}
+                    </span>{" "}
+                    <span className="text-lg text-ink/75">{measurement.unit}</span>
                   </p>
-                  <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+                  <p className="mt-1 text-sm text-ink/75">
                     Measured {formatPacific(measurement.collectedAt)}
                   </p>
                   {measurement.explanation && (
-                    <p className="mt-2 text-sm">
-                      {measurement.explanation.plainLanguage}{" "}
-                      {measurement.explanation.ecologicalEffect}
-                    </p>
+                    <div className="mt-3 space-y-1 text-[0.95rem] leading-relaxed">
+                      <p className="font-bold">{measurement.explanation.plainLanguage}</p>
+                      <p>{measurement.explanation.ecologicalEffect}</p>
+                    </div>
                   )}
-                  <p className="mt-2 text-sm">
+                  <p className="mt-3 text-sm">
                     <a
                       href={measurement.sourceUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="underline"
+                      className="font-bold text-tide underline underline-offset-2 hover:text-bay"
                     >
                       Source: USGS station page
                     </a>
                   </p>
                 </>
               ) : (
-                <p className="mt-1 text-zinc-600 dark:text-zinc-400">
+                <p className="mt-3 text-ink/75">
                   Not available. This station has no current reading for this measurement.
                 </p>
               )}
